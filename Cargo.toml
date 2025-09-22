@@ -1,0 +1,19 @@
+[package]
+name = "fs-ops-server"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+rmcp = { version = "0.6.4", features = ["server", "transport-io", "schemars"] }
+tokio = { version = "1.47", features = ["full"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+walkdir = "2.5"
+regex = "1.11"
+glob = "0.3"
+fs_extra = "1.3"
+clap = { version = "4.5", features = ["derive"] }
+tempfile = "3.22.0"
+base64 = "0.22"
+memchr = "2.7"
+memmap2 = "0.9"

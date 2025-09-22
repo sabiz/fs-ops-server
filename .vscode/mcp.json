@@ -1,0 +1,9 @@
+{
+  "servers": {
+    "fs-ops-server": {
+      "type": "stdio",
+      "command": "cargo",
+      "args": ["run"]
+    }
+  }
+}
