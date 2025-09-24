@@ -7,6 +7,7 @@ A Model Context Protocol (MCP) server that provides secure file system operation
 - Read, write, and manipulate files and directories
 - Search files by name pattern or content using regex
 - Get file metadata
+- Apply changes or diff patches to files
 - Secure access control with configurable allowed directories
 
 ## Security
@@ -70,6 +71,8 @@ This server implements the Model Context Protocol and can be used with MCP-compa
 - `read_file_with_lines`: Read file with line range
 - `write_file`: Write content to file
 - `patch_file`: Patch file by replacing lines
+- `apply_diff`: Apply a diff patch to a file (deprecated, use apply_changes instead)
+- `apply_changes`: Apply a list of text changes to a file
 - `copy_file`: Copy files or directories
 - `move_file`: Move or rename files/directories
 - `delete_file`: Delete files or directories
