@@ -1,5 +1,4 @@
 use crate::Change;
-use diffy;
 use fs_extra::dir;
 use fs_extra::file;
 use glob::glob;
@@ -278,30 +277,6 @@ pub fn read_binary_file_with_range(
     Ok(buffer)
 }
 
-/// Applies a diff patch to a specified file.
-/// The diff should be in unified format for the file.
-pub fn apply_diff(path: &str, diff: &str) -> FsOpsResult<()> {
-    let corrected_diff = correct_diff_counts(diff);
-    let patch = diffy::Patch::from_str(&corrected_diff)
-        .map_err(|e| format!("Failed to parse diff: {}", e))?;
-
-    if patch.hunks().is_empty() {
-        return Ok(());
-    }
-
-    // Read the original file
-    let original = read_file(path)?;
-
-    // Apply the patch
-    let patched =
-        diffy::apply(&original, &patch).map_err(|e| format!("Failed to apply diff: {}", e))?;
-
-    // Write back the patched content
-    fs::write(path, patched)?;
-
-    Ok(())
-}
-
 /// Applies a list of changes to a specified file.
 /// Each change replaces old_string with new_string.
 /// If occurrence is specified, replaces only that occurrence (1-indexed); otherwise, replaces all.
@@ -309,7 +284,11 @@ pub fn apply_changes(path: &str, changes: &[Change]) -> FsOpsResult<()> {
     let mut content = read_file(path)?;
 
     for change in changes {
-        let Change { old_string, new_string, occurrence } = change;
+        let Change {
+            old_string,
+            new_string,
+            occurrence,
+        } = change;
         if let Some(occ) = occurrence {
             // Replace specific occurrence
             let mut count = 0;
@@ -340,82 +319,6 @@ pub fn apply_changes(path: &str, changes: &[Change]) -> FsOpsResult<()> {
 
     fs::write(path, content)?;
     Ok(())
-}
-
-/// Corrects the count values in diff hunk headers to match the actual content.
-/// This allows diffs with incorrect counts (common in manually created diffs) to be applied.
-fn correct_diff_counts(diff: &str) -> String {
-    let lines: Vec<&str> = diff.lines().collect();
-    let mut result = Vec::new();
-    let mut i = 0;
-
-    while i < lines.len() {
-        let line = lines[i];
-        if line.starts_with("@@ ") && line.contains(" @@") {
-            // Parse hunk header
-            if let Some(end) = line.find(" @@") {
-                let header_part = &line[3..end];
-                if let Some(comma_pos) = header_part.find(',') {
-                    let start_part = &header_part[..comma_pos];
-                    let count_part = &header_part[comma_pos + 1..];
-                    if let Some(space_pos) = count_part.find(' ') {
-                        let old_count_str = &count_part[..space_pos];
-                        let new_part = &count_part[space_pos + 1..];
-                        if let Some(plus_pos) = new_part.find('+') {
-                            let new_count_str = &new_part[plus_pos + 1..];
-                            // Parse counts (ignore them)
-                            let _old_start: i32 = start_part.parse().unwrap_or(0);
-                            let _old_count: usize = old_count_str.parse().unwrap_or(0);
-                            let _new_start: i32 = new_part[..plus_pos].parse().unwrap_or(0);
-                            let _new_count: usize = new_count_str.parse().unwrap_or(0);
-
-                            // Count actual lines in hunk
-                            let mut context_count = 0;
-                            let mut remove_count = 0;
-                            let mut add_count = 0;
-                            let mut j = i + 1;
-                            while j < lines.len() && !lines[j].starts_with("@@ ") {
-                                let hunk_line = lines[j];
-                                if hunk_line.starts_with(' ') {
-                                    context_count += 1;
-                                } else if hunk_line.starts_with('-') {
-                                    remove_count += 1;
-                                } else if hunk_line.starts_with('+') {
-                                    add_count += 1;
-                                }
-                                j += 1;
-                            }
-
-                            // Correct counts
-                            let corrected_old_count = context_count + remove_count;
-                            let corrected_new_count = context_count + add_count;
-
-                            // Rebuild header
-                            let corrected_header = format!(
-                                "@@ -{},{} +{},{} @@",
-                                _old_start, corrected_old_count, _new_start, corrected_new_count
-                            );
-                            result.push(corrected_header);
-                            i = j - 1; // Skip processed lines
-                        } else {
-                            result.push(line.to_string());
-                        }
-                    } else {
-                        result.push(line.to_string());
-                    }
-                } else {
-                    result.push(line.to_string());
-                }
-            } else {
-                result.push(line.to_string());
-            }
-        } else {
-            result.push(line.to_string());
-        }
-        i += 1;
-    }
-
-    result.join("\n")
 }
 
 #[cfg(test)]

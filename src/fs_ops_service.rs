@@ -2,9 +2,9 @@ use crate::allow_filter::AllowFilter;
 use crate::fs_filter::FsFilter;
 use std::sync::Arc;
 
+use crate::Change;
 use crate::FsOpsResult;
 use crate::fs_ops;
-use crate::Change;
 
 /// A service that provides file system operations with filtering.
 /// This service applies a series of filters to check permissions before
@@ -77,19 +77,6 @@ impl FsOpsService {
         }
         fs_ops::patch_file(path, start_line, end_line, content)
             .map_err(|e| format!("Error: {}", e).into())
-    }
-
-    /// Applies a diff patch to a specified file.
-    /// The diff should be in unified format for the file.
-    /// Applies all filters before performing the operation.
-    pub fn perform_apply_diff(&self, path: &str, diff: &str) -> FsOpsResult<()> {
-        for filter in &self.filters {
-            filter
-                .check_patch(path)
-                .map_err(|e| format!("Filter error for {}: {}", path, e))?;
-        }
-
-        fs_ops::apply_diff(path, diff).map_err(|e| format!("Error: {}", e).into())
     }
 
     /// Copies a file or directory from source to destination.

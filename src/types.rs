@@ -106,12 +106,6 @@ pub struct ReadBinaryFileWithRangeArgs {
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
-pub struct ApplyDiffArgs {
-    pub path: String,
-    pub diff: String,
-}
-
-#[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct Change {
     pub old_string: String,
     pub new_string: String,

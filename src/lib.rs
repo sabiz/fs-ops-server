@@ -131,46 +131,6 @@ content (String) - The new content to replace the range."
     }
 
     #[tool(
-        description = "Apply a diff patch to a file. The diff should be in unified format for the specified file. The file path must be within the allowed directories. (Deprecated: Use apply_changes instead for easier usage.)
-
-Unified diff format details:
-- Header (optional): --- a/old_path +++ b/new_path
-- Hunk: @@ -old_start,old_count +new_start,new_count @@
-  - old_start: Original file starting line number
-  - old_count: Number of lines in original file for this hunk
-  - new_start: New file starting line number
-  - new_count: Number of lines in new file for this hunk
-- Lines in hunk:
-  - Lines starting with ' ': Context lines (unchanged)
-  - Lines starting with '-': Lines to be removed
-  - Lines starting with '+': Lines to be added
-
-Example:
---- a/file.txt
-+++ b/file.txt
-@@ -1,3 +1,3 @@
- old line 1
--old line 2
-+new line 2
- old line 3
-
-Note: Hunk header counts are automatically corrected if they don't match the actual hunk content, allowing manually created diffs to work.
-Parameters: path (String) - The path to the file to apply the diff, diff (String) - The diff content in unified format."
-    )]
-    fn apply_diff(
-        &self,
-        Parameters(args): Parameters<ApplyDiffArgs>,
-    ) -> Result<CallToolResult, McpError> {
-        let ApplyDiffArgs { path, diff } = args;
-        match self.service.perform_apply_diff(&path, &diff) {
-            Ok(_) => Ok(CallToolResult::success(vec![Content::text(
-                "Diff applied successfully".to_string(),
-            )])),
-            Err(e) => Ok(CallToolResult::error(vec![Content::text(e.to_string())])),
-        }
-    }
-
-    #[tool(
         description = "Copy a file or directory from source path to destination path.
 Both paths must be within the allowed directories.
 Parameters: source (String) - The source path to copy from,
