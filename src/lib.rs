@@ -411,6 +411,35 @@ Change: { old_string (String), new_string (String), occurrence (Option<usize>) }
             Err(e) => Ok(CallToolResult::error(vec![Content::text(e.to_string())])),
         }
     }
+
+    #[tool(
+        description = "Read the entire contents of a specified file as a string with line numbers.
+Returns the content as a string with line numbers prefixed to each line.
+Each line is prefixed with its line number (1-indexed).
+The file path must be within the allowed directories configured for this server.
+Parameters: path (String) - The path to the file to read."
+    )]
+    fn read_file_with_line_numbers(
+        &self,
+        Parameters(args): Parameters<ReadFileArgs>,
+    ) -> Result<CallToolResult, McpError> {
+        let ReadFileArgs { path } = args;
+        match self.service.perform_read_file(&path) {
+            Ok(content) => {
+                // Add line numbers to each line
+                let numbered_content = content
+                    .lines()
+                    .enumerate()
+                    .map(|(i, line)| format!("{}: {}", i + 1, line))
+                    .collect::<Vec<String>>()
+                    .join("\n");
+                Ok(CallToolResult::success(vec![Content::text(
+                    numbered_content,
+                )]))
+            }
+            Err(e) => Ok(CallToolResult::error(vec![Content::text(e.to_string())])),
+        }
+    }
 }
 
 #[tool_handler]

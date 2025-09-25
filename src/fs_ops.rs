@@ -6,11 +6,27 @@ use memchr::memmem;
 use memmap2::Mmap;
 use regex::Regex;
 use std::fs;
-use std::io::{BufRead, BufReader, BufWriter, Write};
+use std::io::{BufRead, BufReader, BufWriter, Read, Write};
 use std::path::Path;
 use walkdir::WalkDir;
 
 use crate::FsOpsResult;
+
+/// Detects the line ending used in the file (\r\n or \n).
+fn detect_line_ending(path: &str) -> Result<&'static str, std::io::Error> {
+    let mut file = fs::File::open(path)?;
+    let mut buffer = [0u8; 1024];
+    let bytes_read = file.read(&mut buffer)?;
+    let finder_rn = memmem::Finder::new(b"\r\n");
+    let finder_n = memmem::Finder::new(b"\n");
+    if finder_rn.find(&buffer[..bytes_read]).is_some() {
+        Ok("\r\n")
+    } else if finder_n.find(&buffer[..bytes_read]).is_some() {
+        Ok("\n")
+    } else {
+        Ok("\n")
+    }
+}
 
 /// Reads the entire content of a file as a string.
 pub fn read_file(path: &str) -> FsOpsResult<String> {
@@ -64,29 +80,37 @@ pub fn patch_file(
     end_line: usize,
     content: &str,
 ) -> FsOpsResult<()> {
+    let line_ending = detect_line_ending(path)?;
     let input_file = fs::File::open(path)?;
-    let reader = BufReader::new(input_file);
+    let mut reader = BufReader::new(input_file);
     let temp_path = format!("{}.tmp", path);
     let output_file = fs::File::create(&temp_path)?;
     let mut writer = BufWriter::new(output_file);
 
-    let mut line_iter = reader.lines().enumerate();
-    while let Some((idx, line_result)) = line_iter.next() {
-        let line_num = idx + 1;
-        let line = line_result?;
+    let mut line = String::new();
+    let mut line_num = 0;
+    loop {
+        line.clear();
+        let bytes_read = reader.read_line(&mut line)?;
+        if bytes_read == 0 {
+            break;
+        }
+        line_num += 1;
         if line_num < start_line {
-            writeln!(writer, "{}", line)?;
+            writer.write_all(line.as_bytes())?;
         } else if line_num == start_line {
             // Write new content
             for new_line in content.lines() {
-                writeln!(writer, "{}", new_line)?;
+                write!(writer, "{}{}", new_line, line_ending)?;
             }
             // Skip lines from start_line+1 to end_line
             for _ in (start_line + 1)..=end_line {
-                let _ = line_iter.next();
+                line.clear();
+                reader.read_line(&mut line)?;
+                line_num += 1;
             }
         } else if line_num > end_line {
-            writeln!(writer, "{}", line)?;
+            writer.write_all(line.as_bytes())?;
         }
     }
     writer.flush()?;
@@ -375,5 +399,93 @@ mod tests {
 
         let results = grep_search("nonexistent", &file_path.to_string_lossy()).unwrap();
         assert_eq!(results.len(), 0);
+    }
+
+    #[test]
+    fn test_patch_file_replace_middle() {
+        let temp_dir = TempDir::new().unwrap();
+        let file_path = temp_dir.path().join("test.txt");
+        fs::write(&file_path, "line 1\nline 2\nline 3\nline 4\nline 5\n").unwrap();
+
+        patch_file(
+            &file_path.to_string_lossy(),
+            2,
+            4,
+            "new line 2\nnew line 3\nnew line 4",
+        )
+        .unwrap();
+
+        let result = fs::read_to_string(&file_path).unwrap();
+        assert_eq!(
+            result,
+            "line 1\nnew line 2\nnew line 3\nnew line 4\nline 5\n"
+        );
+    }
+
+    #[test]
+    fn test_patch_file_replace_single_line() {
+        let temp_dir = TempDir::new().unwrap();
+        let file_path = temp_dir.path().join("test.txt");
+        fs::write(&file_path, "1\n2\n3\n").unwrap();
+
+        patch_file(&file_path.to_string_lossy(), 2, 2, "new").unwrap();
+
+        let result = fs::read_to_string(&file_path).unwrap();
+        assert_eq!(result, "1\nnew\n3\n");
+    }
+
+    #[test]
+    fn test_patch_file_replace_end() {
+        let temp_dir = TempDir::new().unwrap();
+        let file_path = temp_dir.path().join("test.txt");
+        fs::write(&file_path, "1\n2\n3\n").unwrap();
+
+        patch_file(&file_path.to_string_lossy(), 2, 3, "new end").unwrap();
+
+        let result = fs::read_to_string(&file_path).unwrap();
+        assert_eq!(result, "1\nnew end\n");
+    }
+
+    #[test]
+    fn test_patch_file_preserves_crlf() {
+        let temp_dir = TempDir::new().unwrap();
+        let file_path = temp_dir.path().join("test.txt");
+        // Write with CRLF
+        fs::write(
+            &file_path,
+            b"line 1\r\nline 2\r\nline 3\r\nline 4\r\nline 5\r\n",
+        )
+        .unwrap();
+
+        patch_file(
+            &file_path.to_string_lossy(),
+            2,
+            4,
+            "new line 2\nnew line 3\nnew line 4",
+        )
+        .unwrap();
+
+        let result = fs::read(&file_path).unwrap();
+        let expected = b"line 1\r\nnew line 2\r\nnew line 3\r\nnew line 4\r\nline 5\r\n";
+        assert_eq!(result, expected);
+    }
+
+    #[test]
+    fn test_patch_file_preserves_lf() {
+        let temp_dir = TempDir::new().unwrap();
+        let file_path = temp_dir.path().join("test.txt");
+        fs::write(&file_path, b"line 1\nline 2\nline 3\nline 4\nline 5\n").unwrap();
+
+        patch_file(
+            &file_path.to_string_lossy(),
+            2,
+            4,
+            "new line 2\nnew line 3\nnew line 4",
+        )
+        .unwrap();
+
+        let result = fs::read(&file_path).unwrap();
+        let expected = b"line 1\nnew line 2\nnew line 3\nnew line 4\nline 5\n";
+        assert_eq!(result, expected);
     }
 }
